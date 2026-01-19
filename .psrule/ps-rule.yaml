@@ -1,0 +1,22 @@
+# PSRule configuration for Bicep/IaC validation
+# Requires: PSRule + PSRule.Rules.Azure
+
+include:
+  module:
+    - PSRule.Rules.Azure
+
+output:
+  culture:
+    - en-US
+
+# Keep the baseline strict but not noisy; tune over time.
+configuration:
+  AZURE_PARAMETER_FILE_EXPANSION: true
+  AZURE_BICEP_FILE_EXPANSION: true
+  AZURE_BICEP_PARAMS_FILE_EXPANSION: true
+
+input:
+  pathIgnore:
+    - '**/.git/**'
+    - '**/.github/**'
+    - '**/tests/**'

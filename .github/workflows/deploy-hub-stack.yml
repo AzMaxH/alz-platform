@@ -1,0 +1,78 @@
+name: deploy-hub-stack
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        type: choice
+        required: true
+        options:
+          - nonprod
+          - prod
+      location:
+        description: 'Azure location for the deployment record'
+        type: string
+        required: true
+        default: westeurope
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy hub (deployment stack if available)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $envName = '${{ inputs.environment }}'
+          $location = '${{ inputs.location }}'
+
+          $templateFile = 'stacks/hub-connectivity-stack.bicep'
+          $paramFile = "params/hub-$envName.bicepparam"
+          $deploymentName = "hub-$envName"
+
+          if (-not (Test-Path $templateFile)) { throw "Template not found: $templateFile" }
+          if (-not (Test-Path $paramFile)) { throw "Param file not found: $paramFile" }
+
+          $stackAvailable = $false
+          try {
+            az stack sub create --help | Out-Null
+            $stackAvailable = $true
+          } catch {
+            $stackAvailable = $false
+          }
+
+          if ($stackAvailable) {
+            Write-Host 'Using Deployment Stacks (az stack sub create)'
+            az stack sub create `
+              --name $deploymentName `
+              --location $location `
+              --template-file $templateFile `
+              --parameters @$paramFile `
+              --deny-settings-mode none
+          }
+          else {
+            Write-Host 'Falling back to az deployment sub create'
+            az deployment sub create `
+              --name $deploymentName `
+              --location $location `
+              --template-file $templateFile `
+              --parameters @$paramFile
+          }

@@ -1,0 +1,54 @@
+name: validate-bicep
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bicep
+        uses: Azure/setup-bicep@v1
+
+      - name: Build Bicep stacks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem -Path 'stacks' -Filter '*.bicep' -File | ForEach-Object {
+            Write-Host "Building $($_.FullName)"
+            bicep build $_.FullName
+          }
+
+      - name: Build Bicep parameter files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path -Path 'params') {
+            Get-ChildItem -Path 'params' -Filter '*.bicepparam' -File | ForEach-Object {
+              Write-Host "Building params $($_.FullName)"
+              bicep build-params $_.FullName
+            }
+          }
+
+      - name: PSRule (IaC)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Install-Module PSRule -Scope CurrentUser -Force
+          Install-Module PSRule.Rules.Azure -Scope CurrentUser -Force
+          New-Item -ItemType Directory -Path artifacts -Force | Out-Null
+          Invoke-PSRule -InputPath . -Outcome All -Format File -OutputFormat NUnit3 -OutputPath ./artifacts/psrule.xml
+
+      - name: Upload PSRule report
+        uses: actions/upload-artifact@v4
+        with:
+          name: psrule
+          path: artifacts/psrule.xml
