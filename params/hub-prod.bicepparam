@@ -1,8 +1,9 @@
 using '../stacks/hub-connectivity-stack.bicep'
 
 param location = 'westeurope'
-param hubResourceGroupName = 'rg-hub-prod'
-param hubVnetName = 'vnet-hub-prod'
+// Naming: <type>-<region>-<categorie>-<projet>-<precision?>-<env>-<nn>
+param hubResourceGroupName = 'rg-weu-infra-lz-hub-prod-01'
+param hubVnetName = 'vnet-weu-infra-lz-hub-prod-01'
 param hubAddressPrefixes = [
   '10.0.0.0/16'
 ]
@@ -12,12 +13,31 @@ param hubSubnets = [
     addressPrefix: '10.0.0.0/26'
   }
   {
-    name: 'snet-shared'
+    name: 'snet-weu-infra-lz-shared-prod-01'
     addressPrefix: '10.0.1.0/24'
   }
 ]
-param logAnalyticsWorkspaceName = 'law-hub-prod'
+param logAnalyticsWorkspaceName = 'law-weu-ops-lz-hub-prod-01'
 param tags = {
-  environment: 'prod'
-  platform: 'alz'
+  // Functional (ops)
+  env: 'prod'
+  region: 'weu'
+  project: 'lz'
+  workload: 'hub'
+
+  // Ownership
+  owner: 'tbd'
+  opsteam: 'tbd'
+
+  // Accounting
+  costcenter: 'tbd'
+  department: 'tbd'
+  businessunit: 'tbd'
+
+  // Classification (optional but recommended)
+  criticality: 'high'
+  confidentiality: 'internal'
+
+  // Traceability
+  repo: 'https://github.com/AzMaxH/alz-platform'
 }

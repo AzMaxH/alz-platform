@@ -14,20 +14,18 @@ param retentionInDays int = 30
 @description('Tags applied to resources.')
 param tags object = {}
 
-resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
-  name: workspaceName
-  location: location
-  tags: tags
-  properties: {
-    retentionInDays: retentionInDays
-    sku: {
-      name: 'PerGB2018'
-    }
+module workspace 'br/public:avm/res/operational-insights/workspace:0.15.0' = {
+  name: 'logAnalytics'
+  params: {
+    name: workspaceName
+    location: location
+    dataRetention: retentionInDays
     features: {
       enableLogAccessUsingOnlyResourcePermissions: true
     }
+    tags: tags
   }
 }
 
-output workspaceId string = law.id
-output customerId string = law.properties.customerId
+output workspaceId string = workspace.outputs.resourceId
+output customerId string = workspace.outputs.logAnalyticsWorkspaceId

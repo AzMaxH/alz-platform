@@ -29,23 +29,59 @@ Skeleton ALZ (Azure Landing Zones) orienté **Bicep** pour industrialiser :
 
 ## Validation (local)
 
-Compiler les stacks :
+Compiler les stacks (recommandé : sortir les JSON dans un dossier dédié pour éviter de polluer le repo) :
 
 ```powershell
-bicep build .\stacks\hub-connectivity-stack.bicep
-bicep build .\stacks\platform-governance-stack.bicep
-bicep build .\stacks\lz-archetype-app.bicep
+az bicep build --file .\stacks\hub-connectivity-stack.bicep --outdir .\.generated
+az bicep build --file .\stacks\platform-governance-stack.bicep --outdir .\.generated
+az bicep build --file .\stacks\lz-archetype-app.bicep --outdir .\.generated
 ```
 
 Compiler les paramètres :
 
 ```powershell
-bicep build-params .\params\hub-nonprod.bicepparam
-bicep build-params .\params\hub-prod.bicepparam
-bicep build-params .\params\lz-app-prod.bicepparam
+az bicep build-params --file .\params\hub-nonprod.bicepparam --outdir .\.generated
+az bicep build-params --file .\params\hub-prod.bicepparam --outdir .\.generated
+az bicep build-params --file .\params\lz-app-prod.bicepparam --outdir .\.generated
+az bicep build-params --file .\params\platform-governance-prod.bicepparam --outdir .\.generated
+az bicep build-params --file .\params\platform-governance-nonprod.bicepparam --outdir .\.generated
+az bicep build-params --file .\params\platform-governance-sandbox.bicepparam --outdir .\.generated
+az bicep build-params --file .\params\subscription-governance-app1-prod.bicepparam --outdir .\.generated
 ```
 
+Note : on garde les sources (`*.bicep`, `*.bicepparam`) dans Git. Les JSON générés sont ignorés via `.gitignore`.
+
 ## Déploiements
+
+## Convention de nommage
+
+Format : `<type>-<region>-<categorie>-<projet>-<precision?>-<env>-<nn>`
+
+- `type` : préfixe ressource (ex: `rg`, `vnet`, `snet`, `kv`, `law`)
+- `region` : code court (ex: `weu`, `frc`, `uks`)
+- `categorie` : famille (ex: `infra`, `sec`, `ops`)
+- `projet` : identifiant court (ex: `gencode`, `lz`)
+- `precision` : optionnel (ex: `hub`, `shared`, `app`)
+- `env` : `dev`, `test`, `prod`, `hub`, `shared`, `nonprod`...
+- `nn` : compteur (`01`, `02`, ...)
+
+Exceptions courantes :
+- Certains noms Azure sont imposés (ex: `AzureFirewallSubnet`).
+
+## Tags (recommandés / à rendre obligatoires)
+
+Microsoft recommande une stratégie de tags structurée (fonctionnel, classification, accounting, ownership) et l’usage de politiques Azure Policy pour l’enforcement.
+
+Set de base (souvent utilisé en coûts/ops) :
+- `env`, `region`, `project`, `workload`
+- `owner`, `opsteam`
+- `costcenter`, `department`, `businessunit`
+
+Souvent ajoutés pour gouvernance :
+- `criticality`, `confidentiality`
+- `repo`
+
+Important : ne jamais mettre d’informations sensibles dans les tags (ils sont en texte clair).
 
 ### Hub (subscription scope)
 
@@ -72,7 +108,12 @@ az stack sub create \
 
 ### Gouvernance (management group scope)
 
-Le template est prêt pour être étendu (policies/initiatives/assignments).
+Le template déploie une initiative Azure Policy **Required tags** au scope Management Group (deny), basée sur des policies built-in.
+La liste des tags requis est paramétrable via `requiredTagNames` et l’enforcement via `policyEnforcementMode`.
+
+Depuis la modularisation, le même stack peut aussi déployer :
+- **Naming conventions** (resource groups + types optionnels)
+- **Location restrictions** (allowed locations pour resources + RG)
 
 ```powershell
 az deployment mg create \
@@ -80,7 +121,53 @@ az deployment mg create \
 	--name platform-governance \
 	--location westeurope \
 	--template-file .\stacks\platform-governance-stack.bicep \
-	--parameters managementGroupId=<MG_ID>
+	--parameters managementGroupId=<MG_ID> policyEnforcementMode=Default
+
+#### Gouvernance par environnement (prod / nonprod / sandbox)
+
+Les restrictions ne sont pas forcément identiques selon l’environnement. Le pattern recommandé est :
+- Déployer les **initiatives + assignments** au scope du **Management Group d’environnement** (ex: `alz-prod`, `alz-nonprod`, `alz-sandbox`) via des fichiers `*.bicepparam` dédiés.
+
+Exemples :
+
+```powershell
+az deployment mg create \
+	--management-group-id alz-prod \
+	--name platform-governance-prod \
+	--location westeurope \
+	--template-file .\stacks\platform-governance-stack.bicep \
+	--parameters @.\params\platform-governance-prod.bicepparam
+
+az deployment mg create \
+	--management-group-id alz-nonprod \
+	--name platform-governance-nonprod \
+	--location westeurope \
+	--template-file .\stacks\platform-governance-stack.bicep \
+	--parameters @.\params\platform-governance-nonprod.bicepparam
+
+az deployment mg create \
+	--management-group-id alz-sandbox \
+	--name platform-governance-sandbox \
+	--location westeurope \
+	--template-file .\stacks\platform-governance-stack.bicep \
+	--parameters @.\params\platform-governance-sandbox.bicepparam
+```
+
+#### Variantes par subscription (si besoin)
+
+Quand une subscription doit avoir des règles **différentes** (souvent plus strictes), vous pouvez ajouter des **assignments au scope subscription**
+en réutilisant les initiatives déployées dans le MG d’environnement.
+
+```powershell
+az deployment sub create \
+	--subscription <SUBSCRIPTION_ID> \
+	--name governance-sub-app1-prod \
+	--location westeurope \
+	--template-file .\stacks\subscription-governance-assignments-stack.bicep \
+	--parameters @.\params\subscription-governance-app1-prod.bicepparam
+```
+
+Note : si vous devez rendre une subscription **moins restrictive** que son MG (ex: autoriser une région non permise au MG), il faut passer par des **policy exemptions** sur l’assignment parent (MG), puis réassigner au scope subscription.
 ```
 
 ## CI/CD

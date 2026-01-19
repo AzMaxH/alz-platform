@@ -20,24 +20,19 @@ param subnets SubnetConfig[]
 @description('Tags applied to resources.')
 param tags object = {}
 
-resource vnet 'Microsoft.Network/virtualNetworks@2023-11-01' = {
-  name: vnetName
-  location: location
-  tags: tags
-  properties: {
-    addressSpace: {
-      addressPrefixes: addressPrefixes
-    }
+module vnet 'br/public:avm/res/network/virtual-network:0.7.2' = {
+  name: 'hubVnet'
+  params: {
+    name: vnetName
+    location: location
+    addressPrefixes: addressPrefixes
+    subnets: [for s in subnets: {
+      name: s.name
+      addressPrefix: s.addressPrefix
+    }]
+    tags: tags
   }
 }
 
-resource vnetSubnets 'Microsoft.Network/virtualNetworks/subnets@2023-11-01' = [for subnet in subnets: {
-  parent: vnet
-  name: subnet.name
-  properties: {
-    addressPrefix: subnet.addressPrefix
-  }
-}]
-
-output vnetId string = vnet.id
-output subnetIds array = [for (subnet, i) in subnets: vnetSubnets[i].id]
+output vnetId string = vnet.outputs.resourceId
+output subnetIds array = vnet.outputs.subnetResourceIds

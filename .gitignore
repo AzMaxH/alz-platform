@@ -1,0 +1,6 @@
+# Generated artifacts (keep sources in repo)
+/stacks/*.json
+/params/*.json
+
+# Optional output folder if you use az bicep build --outdir
+/.generated/
