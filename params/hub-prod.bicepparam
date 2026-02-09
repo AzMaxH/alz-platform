@@ -17,6 +17,30 @@ param hubSubnets = [
     addressPrefix: '10.0.1.0/24'
   }
 ]
+
+// Default hub requirement: gateway subnet for VPN/ER
+param ensureGatewaySubnet = true
+param gatewaySubnetPrefix = '10.0.255.0/27'
+
+// Optional components (toggle to true + set names)
+param enableVpnGateway = false
+param vpnGatewayName = 'vpngw-weu-infra-lz-hub-prod-01'
+
+param enableExpressRouteGateway = false
+param expressRouteGatewayName = 'ergw-weu-infra-lz-hub-prod-01'
+
+param enableBastion = false
+param bastionName = 'bas-weu-sec-lz-hub-prod-01'
+
+param enableAzureFirewall = false
+param azureFirewallName = 'afw-weu-sec-lz-hub-prod-01'
+param azureFirewallPolicyName = ''
+
+param enablePrivateDns = false
+param privateDnsZoneNames = []
+
+param enablePublicDns = false
+param publicDnsZoneNames = []
 param logAnalyticsWorkspaceName = 'law-weu-ops-lz-hub-prod-01'
 param tags = {
   // Functional (ops)

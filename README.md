@@ -15,7 +15,7 @@ Skeleton ALZ (Azure Landing Zones) orienté **Bicep** pour industrialiser :
 
 - `.github/workflows/` : CI (validation) + CD (déploiement)
 - `platform/` : modules communs (gouvernance, réseau, observabilité, accès)
-- `landingzones/` : archetypes de LZ (sandbox, sap, etc.)
+- `landingzones/` : patterns de landing zones (parfois appelés *archetypes*) : des modèles réutilisables pour déployer un workload selon un standard
 - `stacks/` : entrypoints “stack” (templates Bicep appelés par CI/CD)
 - `params/` : paramètres par environnement (`*.bicepparam` avec `using`)
 - `tests/` : squelettes Pester + helper What-If
@@ -84,6 +84,106 @@ Souvent ajoutés pour gouvernance :
 Important : ne jamais mettre d’informations sensibles dans les tags (ils sont en texte clair).
 
 ### Hub (subscription scope)
+
+#### "Default" Hub
+
+Dans ce repo, le terme *archetype* désigne un **modèle de déploiement réutilisable**. Si tu préfères une approche "default", l’équivalent côté plateforme est le **Hub par défaut** :
+- 1 resource group `hub`
+- 1 virtual network `hub`
+- 1 subnet `GatewaySubnet` (pour VPN / ExpressRoute)
+
+Les composants optionnels (VPN Gateway, ER Gateway, Bastion, Firewall, DNS zones) sont activables via paramètres et sections balisées dans les fichiers.
+
+#### Guide d'activation (réseau / sécurité)
+
+Ce repo est construit pour que tu puisses activer/désactiver les briques **via les fichiers** `params/hub-*.bicepparam` (prod/nonprod/default).
+
+Principe :
+- Le VNet Hub est déployé en premier.
+- Les composants optionnels sont conditionnels (params `enable*`).
+- Certaines briques exigent des subnets **avec des noms imposés** par Azure.
+
+##### 1) GatewaySubnet (pré-requis VPN / ExpressRoute)
+
+Ce subnet est **obligatoire** pour un VPN Gateway ou un ExpressRoute Gateway.
+
+- Paramètres :
+	- `ensureGatewaySubnet = true` (par défaut)
+	- `gatewaySubnetPrefix = '10.x.255.0/27'` (adapter au plan d'adressage)
+- Si `GatewaySubnet` est déjà présent dans `hubSubnets`, il ne sera pas dupliqué.
+
+Recommandations :
+- Taille : au minimum `/27` (souvent `/27` ou `/26` selon besoins).
+
+##### 2) VPN Gateway (ER ou VPN)
+
+Active le VPN Gateway (site-to-site / point-to-site selon ce que tu ajoutes ensuite) :
+- `enableVpnGateway = true`
+- `vpnGatewayName = 'vpngw-...'
+- Pré-requis : `GatewaySubnet` (voir ci-dessus)
+
+Note : ce repo déploie le gateway. Les connexions (local network gateways, connections, P2S config) pourront être ajoutées ensuite selon ton besoin.
+
+##### 3) ExpressRoute Gateway
+
+Active l'ExpressRoute Gateway :
+- `enableExpressRouteGateway = true`
+- `expressRouteGatewayName = 'ergw-...'
+- Pré-requis : `GatewaySubnet`
+
+Conseil : évite d'activer VPN et ER en même temps sauf si tu sais précisément pourquoi (capacité, coûts, complexité).
+
+##### 4) Azure Bastion
+
+Active Bastion :
+- `enableBastion = true`
+- `bastionName = 'bas-...'
+- Pré-requis : ajouter un subnet **nommé exactement** `AzureBastionSubnet` dans `hubSubnets`
+
+Recommandations :
+- Taille subnet : souvent `/26`.
+
+##### 5) Azure Firewall
+
+Active Azure Firewall :
+- `enableAzureFirewall = true`
+- `azureFirewallName = 'afw-...'
+- (optionnel) `azureFirewallPolicyName = 'afwp-...'` (vide = pas de policy)
+- Pré-requis : ajouter un subnet **nommé exactement** `AzureFirewallSubnet` dans `hubSubnets`
+
+Recommandations :
+- Taille subnet : au moins `/26`.
+
+##### 6) DNS Zones (privées + publiques)
+
+Active les zones DNS :
+
+- Private DNS (avec lien VNet) :
+	- `enablePrivateDns = true`
+	- `privateDnsZoneNames = [ 'privatelink.blob.core.windows.net', ... ]`
+- Public DNS :
+	- `enablePublicDns = true`
+	- `publicDnsZoneNames = [ 'example.com', ... ]`
+
+Notes :
+- Les zones Private DNS sont **liées au VNet Hub**.
+- Pour le Public DNS, tu peux préférer un resource group dédié "dns" selon ton organisation.
+
+##### Exemple minimal (activer Bastion + Firewall)
+
+Dans ton `params/hub-<env>.bicepparam` :
+
+```bicep
+param enableBastion = true
+param bastionName = 'bas-weu-sec-lz-hub-nonprod-01'
+
+param enableAzureFirewall = true
+param azureFirewallName = 'afw-weu-sec-lz-hub-nonprod-01'
+
+// Assure-toi que ces subnets existent dans hubSubnets :
+// - AzureBastionSubnet
+// - AzureFirewallSubnet
+```
 
 Déploiement classique (ARM deployment) :
 
