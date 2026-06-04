@@ -4,12 +4,19 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: 'Target environment'
+        description: 'Target environment (supports full names and trigrammes)'
         type: choice
         required: true
         options:
           - nonprod
           - prod
+          - npd
+          - prd
+      regionCode:
+        description: 'Region code used for naming (ex: weu, frc, uks)'
+        type: string
+        required: true
+        default: weu
       location:
         description: 'Azure location for the deployment record'
         type: string
@@ -41,12 +48,25 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
 
-          $envName = '${{ inputs.environment }}'
+          $envInput = '${{ inputs.environment }}'
+          $regionCode = '${{ inputs.regionCode }}'
           $location = '${{ inputs.location }}'
+
+          $envName = switch ($envInput) {
+            'npd' { 'nonprod' }
+            'prd' { 'prod' }
+            default { $envInput }
+          }
+
+          $envTri = switch ($envName) {
+            'nonprod' { 'npd' }
+            'prod' { 'prd' }
+            default { $envName }
+          }
 
           $templateFile = 'stacks/hub-connectivity-stack.bicep'
           $paramFile = "params/hub-$envName.bicepparam"
-          $deploymentName = "hub-$envName"
+          $deploymentName = "hub-$regionCode-$envTri"
 
           if (-not (Test-Path $templateFile)) { throw "Template not found: $templateFile" }
           if (-not (Test-Path $paramFile)) { throw "Param file not found: $paramFile" }

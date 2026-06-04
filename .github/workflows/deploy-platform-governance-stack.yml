@@ -1,0 +1,147 @@
+name: deploy-platform-governance-stack
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment (supports full names and trigrammes)'
+        type: choice
+        required: true
+        options:
+          - nonprod
+          - prod
+          - sandbox
+          - npd
+          - prd
+          - sbx
+      managementGroupId:
+        description: 'Management group id to deploy to (e.g., alz-prod, alz-nonprod, alz-sandbox)'
+        type: string
+        required: true
+      regionCode:
+        description: 'Region code used for naming (ex: weu, frc, uks)'
+        type: string
+        required: true
+        default: weu
+      location:
+        description: 'Azure location for the deployment record'
+        type: string
+        required: true
+        default: westeurope
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: mg-${{ inputs.environment }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: What-If (management group)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $envInput = '${{ inputs.environment }}'
+          $mgId = '${{ inputs.managementGroupId }}'
+          $regionCode = '${{ inputs.regionCode }}'
+          $location = '${{ inputs.location }}'
+
+          $envName = switch ($envInput) {
+            'npd' { 'nonprod' }
+            'prd' { 'prod' }
+            'sbx' { 'sandbox' }
+            default { $envInput }
+          }
+
+          $envTri = switch ($envName) {
+            'nonprod' { 'npd' }
+            'prod' { 'prd' }
+            'sandbox' { 'sbx' }
+            default { $envName }
+          }
+
+          $templateFile = 'stacks/platform-governance-stack.bicep'
+          $paramFile = "params/platform-governance-$envName.bicepparam"
+          $deploymentName = "platform-governance-$regionCode-$envTri"
+
+          if (-not (Test-Path $templateFile)) { throw "Template not found: $templateFile" }
+          if (-not (Test-Path $paramFile)) { throw "Param file not found: $paramFile" }
+
+          az deployment mg what-if `
+            --management-group-id $mgId `
+            --name $deploymentName `
+            --location $location `
+            --template-file $templateFile `
+            --parameters @$paramFile
+
+      - name: Deploy platform governance (deployment stack if available)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $envInput = '${{ inputs.environment }}'
+          $mgId = '${{ inputs.managementGroupId }}'
+          $regionCode = '${{ inputs.regionCode }}'
+          $location = '${{ inputs.location }}'
+
+          $envName = switch ($envInput) {
+            'npd' { 'nonprod' }
+            'prd' { 'prod' }
+            'sbx' { 'sandbox' }
+            default { $envInput }
+          }
+
+          $envTri = switch ($envName) {
+            'nonprod' { 'npd' }
+            'prod' { 'prd' }
+            'sandbox' { 'sbx' }
+            default { $envName }
+          }
+
+          $templateFile = 'stacks/platform-governance-stack.bicep'
+          $paramFile = "params/platform-governance-$envName.bicepparam"
+          $deploymentName = "platform-governance-$regionCode-$envTri"
+
+          if (-not (Test-Path $templateFile)) { throw "Template not found: $templateFile" }
+          if (-not (Test-Path $paramFile)) { throw "Param file not found: $paramFile" }
+
+          $stackAvailable = $false
+          try {
+            az stack mg create --help | Out-Null
+            $stackAvailable = $true
+          } catch {
+            $stackAvailable = $false
+          }
+
+          if ($stackAvailable) {
+            Write-Host 'Using Deployment Stacks (az stack mg create)'
+            az stack mg create `
+              --name $deploymentName `
+              --management-group-id $mgId `
+              --location $location `
+              --template-file $templateFile `
+              --parameters @$paramFile `
+              --deny-settings-mode none
+          }
+          else {
+            Write-Host 'Falling back to az deployment mg create'
+            az deployment mg create `
+              --management-group-id $mgId `
+              --name $deploymentName `
+              --location $location `
+              --template-file $templateFile `
+              --parameters @$paramFile
+          }

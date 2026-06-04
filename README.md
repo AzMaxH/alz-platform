@@ -273,7 +273,53 @@ Note : si vous devez rendre une subscription **moins restrictive** que son MG (e
 ## CI/CD
 
 - Validation : `.github/workflows/validate-bicep.yml`
-- Déploiement hub : `.github/workflows/deploy-hub-stack.yml` (OIDC via `azure/login`)
+- Déploiement hub (connectivity) : `.github/workflows/deploy-hub-stack.yml` (OIDC via `azure/login`)
+- Déploiement gouvernance (Management Group) : `.github/workflows/deploy-platform-governance-stack.yml`
+- Déploiement gouvernance (Subscription assignments) : `.github/workflows/deploy-subscription-governance-assignments-stack.yml`
+
+### Pattern recommandé (infra-only, cloisonné)
+
+Objectif : pouvoir déployer **uniquement la plateforme** (gouvernance + connectivité + baselines) ici, et laisser les **projets/workloads** dans d'autres repos.
+
+- Pipeline MG (gouvernance) : déploie les **initiatives + assignments** au scope du Management Group d'environnement (prod/nonprod/sandbox)
+- Pipeline SUB (connectivity) : déploie le hub réseau dans la subscription Connectivity
+- Pipeline SUB (governance assignments) : assigne les initiatives au scope subscription (cas particuliers, sandbox, exceptions, etc.)
+
+Conseil : utiliser des **GitHub Environments** distincts par cible (ex: `mg-prod`, `sub-connectivity-prod`, `sub-lz-prod`, `sub-sandbox`, `sub-security`, `sub-identity`) pour isoler les secrets/approbations.
+
+### Déploiement multi-cibles (mapping)
+
+Pour garder un déploiement simple et répétable (sans pipeline monolithe), ce repo fournit un mapping des cibles :
+
+- Mapping : `deploy/targets.yaml`
+- Helper optionnel (déclenchement via GitHub CLI) : `scripts/trigger-deploy.ps1`
+
+Pour rester cohérent avec la convention de nommage du repo, le mapping peut utiliser des identifiants de cibles au format :
+`<type>-<region>-<categorie>-<projet>-<precision?>-<env>-<nn>`
+
+Recommandation : utiliser des trigrammes pour `env` :
+- `npd` (nonprod)
+- `prd` (prod)
+- `sbx` (sandbox)
+
+Exemples de cibles (GitHub Environment et/ou identifiant) :
+- `sub-weu-infra-lz-hub-npd-01`
+- `sub-weu-infra-lz-app-prd-01`
+- `sub-weu-infra-lz-sandbox-sbx-01`
+- `sub-weu-sec-lz-security-shared-01`
+- `sub-weu-infra-lz-identity-shared-01`
+
+Exemples (local, optionnel) :
+
+```powershell
+# Prérequis: gh + yq
+
+# Gouvernance MG (prod)
+./scripts/trigger-deploy.ps1 -Scope mg -Name prod
+
+# Hub connectivity (nonprod)
+./scripts/trigger-deploy.ps1 -Scope sub -Name sub-weu-infra-lz-hub-npd-01
+```
 
 Secrets attendus (GitHub) :
 - `AZURE_CLIENT_ID`

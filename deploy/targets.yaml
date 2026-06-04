@@ -1,0 +1,97 @@
+# Deployment targets mapping (infra-only)
+#
+# Goal:
+# - Keep deployments repeatable and explicit
+# - Avoid a monolithic pipeline
+# - Let GitHub Environments hold the secrets (AZURE_CLIENT_ID/AZURE_TENANT_ID/AZURE_SUBSCRIPTION_ID)
+#
+# Notes:
+# - `githubEnvironment` must exist in GitHub repo settings (Environments)
+# - `subscriptionId` is intentionally NOT stored here; use secrets per environment
+
+managementGroups:
+  - name: prod
+    githubEnvironment: mg-prod
+    workflow: deploy-platform-governance-stack
+    inputs:
+      environment: prd
+      managementGroupId: alz-prod
+      regionCode: weu
+      location: westeurope
+
+  - name: nonprod
+    githubEnvironment: mg-nonprod
+    workflow: deploy-platform-governance-stack
+    inputs:
+      environment: npd
+      managementGroupId: alz-nonprod
+      regionCode: weu
+      location: westeurope
+
+  - name: sandbox
+    githubEnvironment: mg-sandbox
+    workflow: deploy-platform-governance-stack
+    inputs:
+      environment: sbx
+      managementGroupId: alz-sandbox
+      regionCode: weu
+      location: westeurope
+
+subscriptions:
+  # Naming convention reminder: <type>-<region>-<categorie>-<projet>-<precision?>-<env>-<nn>
+  # Examples below assume:
+  # - region = weu
+  # - projet = lz
+
+  - name: sub-weu-infra-lz-hub-npd-01
+    githubEnvironment: sub-weu-infra-lz-hub-npd-01
+    workflow: deploy-hub-stack
+    inputs:
+      environment: npd
+      regionCode: weu
+      location: westeurope
+
+  - name: sub-weu-infra-lz-hub-prd-01
+    githubEnvironment: sub-weu-infra-lz-hub-prd-01
+    workflow: deploy-hub-stack
+    inputs:
+      environment: prd
+      regionCode: weu
+      location: westeurope
+
+  # Subscription-level governance assignments (optional / per subscription)
+  - name: sub-weu-infra-lz-app-prd-01-governance
+    githubEnvironment: sub-weu-infra-lz-app-prd-01
+    workflow: deploy-subscription-governance-assignments-stack
+    inputs:
+      target: sub-weu-infra-lz-app-prd-01
+      paramFile: params/subscription-governance-app1-prod.bicepparam
+      deploymentName: governance-sub-lz-prod
+      location: westeurope
+
+  - name: sub-weu-infra-lz-sandbox-sbx-01-governance
+    githubEnvironment: sub-weu-infra-lz-sandbox-sbx-01
+    workflow: deploy-subscription-governance-assignments-stack
+    inputs:
+      target: sub-weu-infra-lz-sandbox-sbx-01
+      paramFile: params/subscription-governance-app1-prod.bicepparam
+      deploymentName: governance-sub-sandbox
+      location: westeurope
+
+  - name: sub-weu-sec-lz-security-shared-01-governance
+    githubEnvironment: sub-weu-sec-lz-security-shared-01
+    workflow: deploy-subscription-governance-assignments-stack
+    inputs:
+      target: sub-weu-sec-lz-security-shared-01
+      paramFile: params/subscription-governance-app1-prod.bicepparam
+      deploymentName: governance-sub-security
+      location: westeurope
+
+  - name: sub-weu-infra-lz-identity-shared-01-governance
+    githubEnvironment: sub-weu-infra-lz-identity-shared-01
+    workflow: deploy-subscription-governance-assignments-stack
+    inputs:
+      target: sub-weu-infra-lz-identity-shared-01
+      paramFile: params/subscription-governance-app1-prod.bicepparam
+      deploymentName: governance-sub-identity
+      location: westeurope
